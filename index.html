@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KoreksiApp - Dashboard Pengoreksi Ujian</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' }
+  </script>
+  <!-- Tesseract.js untuk OCR Foto langsung di Browser -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100 transition-colors duration-200">
+
+  <div class="flex min-h-screen">
+    <!-- Left Sidebar Navigation -->
+    <aside class="w-64 shrink-0 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 flex flex-col justify-between">
+      <div>
+        <div class="p-6 border-b border-slate-200 dark:border-slate-700">
+          <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400">KoreksiApp</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">OCR Exam Grader • GitHub Pages</p>
+        </div>
+        <nav class="p-4 space-y-2">
+          <button onclick="switchTab('dashboard')" id="nav-dashboard" class="w-full text-left px-4 py-2.5 rounded-lg font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
+            📊 Dashboard
+          </button>
+          <button onclick="switchTab('soal')" id="nav-soal" class="w-full text-left px-4 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">
+            📝 Input Soal & Kunci
+          </button>
+          <button onclick="switchTab('koreksi')" id="nav-koreksi" class="w-full text-left px-4 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">
+            📷 Koreksi via Foto
+          </button>
+        </nav>
+      </div>
+      <div class="p-4 border-t border-slate-200 dark:border-slate-700">
+        <button onclick="toggleTheme()" class="w-full px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-700">
+          🌓 Ganti Mode (Terang/Gelap)
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content (Header tidak sticky, ikut scroll) -->
+    <main class="flex-1 p-8 max-w-5xl mx-auto w-full">
+      <header class="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-700 pb-4">
+        <div>
+          <h2 id="page-title" class="text-2xl font-bold">Dashboard Ringkasan</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Kelola bank soal, kunci jawaban, dan koreksi lembar jawaban melalui foto.</p>
+        </div>
+        <button onclick="exportCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg">
+          ⬇️ Ekspor Rekap CSV
+        </button>
+      </header>
+
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <p class="text-sm text-slate-500 dark:text-slate-400">Total Soal Tersimpan</p>
+            <p id="stat-soal" class="text-3xl font-bold mt-1 text-indigo-600 dark:text-indigo-400">0</p>
+          </div>
+          <div class="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <p class="text-sm text-slate-500 dark:text-slate-400">Siswa Dikoreksi</p>
+            <p id="stat-siswa" class="text-3xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">0</p>
+          </div>
+          <div class="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <p class="text-sm text-slate-500 dark:text-slate-400">Rata-rata Nilai</p>
+            <p id="stat-rata" class="text-3xl font-bold mt-1 text-amber-500">0</p>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700">
+          <h3 class="text-lg font-semibold mb-4">Riwayat Hasil Koreksi</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th class="py-2 pr-4">Nama Siswa</th>
+                  <th class="py-2 pr-4">Benar / Total</th>
+                  <th class="py-2 pr-4">Skor Akhir</th>
+                  <th class="py-2 pr-4">Waktu</th>
+                  <th class="py-2">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="table-hasil" class="divide-y divide-slate-100 dark:divide-slate-700/50"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INPUT SOAL & KUNCI -->
+      <section id="tab-soal" class="hidden space-y-6">
+        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700">
+          <h3 class="text-lg font-semibold mb-4">Tambah Soal & Kunci Jawaban</h3>
+          <form onsubmit="tambahSoal(event)" class="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div class="md:col-span-2">
+              <label class="block text-xs font-medium mb-1">No. Soal</label>
+              <input id="input-no" type="number" min="1" required placeholder="1" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent" />
+            </div>
+            <div class="md:col-span-5">
+              <label class="block text-xs font-medium mb-1">Ringkasan Pertanyaan (Opsional)</label>
+              <input id="input-tanya" type="text" placeholder="Contoh: Ibu kota Indonesia?" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-xs font-medium mb-1">Kunci</label>
+              <select id="input-kunci" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800">
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+                <option value="E">E</option>
+              </select>
+            </div>
+            <div class="md:col-span-3 flex items-end">
+              <button type="submit" class="w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg">
+                + Simpan Soal
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-semibold">Daftar Kunci Jawaban</h3>
+            <button onclick="resetSoal()" class="text-xs text-rose-500 hover:underline">Hapus Semua Soal</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th class="py-2 pr-4">No</th>
+                  <th class="py-2 pr-4">Pertanyaan</th>
+                  <th class="py-2 pr-4">Kunci</th>
+                  <th class="py-2">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="table-soal" class="divide-y divide-slate-100 dark:divide-slate-700/50"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: KOREKSI VIA FOTO (OCR) -->
+      <section id="tab-koreksi" class="hidden space-y-6">
+        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 space-y-4">
+          <h3 class="text-lg font-semibold">Upload Foto Lembar Jawaban</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400">
+            Pastikan foto jelas dengan format teks seperti: <code class="bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded">1. A</code>, <code class="bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded">2. B</code>, <code class="bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded">3. C</code>.
+          </p>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium mb-1">Nama Siswa</label>
+              <input id="input-siswa" type="text" placeholder="Contoh: Budi Santoso" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium mb-1">Pilih / Ambil Foto Jawaban</label>
+              <input id="input-foto" type="file" accept="image/*" capture="environment" onchange="previewFoto(event)" class="w-full text-sm file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/50 dark:file:text-indigo-300" />
+            </div>
+          </div>
+
+          <div id="preview-wrap" class="hidden">
+            <img id="foto-preview" class="max-h-64 rounded-lg border border-slate-200 dark:border-slate-700 object-contain" alt="Preview Jawaban" />
+          </div>
+
+          <div class="flex items-center gap-4">
+            <button onclick="prosesOCR()" id="btn-ocr" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg">
+              🔍 Pindai Foto & Koreksi
+            </button>
+            <span id="ocr-status" class="text-sm text-slate-500 dark:text-slate-400"></span>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 space-y-4">
+          <h3 class="text-lg font-semibold">Teks Hasil Bacaan Foto (Bisa diedit manual jika perlu)</h3>
+          <textarea id="ocr-output" rows="4" placeholder="Hasil bacaan OCR akan muncul di sini. Format: 1. A 2. B 3. C" class="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent font-mono text-sm"></textarea>
+          <button onclick="hitungSkorDariTeks()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg">
+            ✅ Hitung & Simpan Nilai
+          </button>
+          <div id="hasil-koreksi-live" class="text-sm mt-3"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // State disimpan di localStorage browser
+    let soalList = JSON.parse(localStorage.getItem('koreksi_soal')) || [
+      { no: 1, tanya: 'Contoh soal 1', kunci: 'A' },
+      { no: 2, tanya: 'Contoh soal 2', kunci: 'B' },
+      { no: 3, tanya: 'Contoh soal 3', kunci: 'C' }
+    ];
+    let hasilList = JSON.parse(localStorage.getItem('koreksi_hasil')) || [];
+
+    function simpanData() {
+      localStorage.setItem('koreksi_soal', JSON.stringify(soalList));
+      localStorage.setItem('koreksi_hasil', JSON.stringify(hasilList));
+      renderSemua();
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+    }
+
+    function switchTab(tab) {
+      ['dashboard', 'soal', 'koreksi'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('nav-' + t);
+        if (t === tab) {
+          btn.className = 'w-full text-left px-4 py-2.5 rounded-lg font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300';
+        } else {
+          btn.className = 'w-full text-left px-4 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700';
+        }
+      });
+      const titles = {
+        dashboard: 'Dashboard Ringkasan',
+        soal: 'Input Soal & Kunci Jawaban',
+        koreksi: 'Koreksi Jawaban via Foto (OCR)'
+      };
+      document.getElementById('page-title').innerText = titles[tab];
+    }
+
+    function tambahSoal(e) {
+      e.preventDefault();
+      const no = parseInt(document.getElementById('input-no').value, 10);
+      const tanya = document.getElementById('input-tanya').value.trim() || `Soal nomor ${no}`;
+      const kunci = document.getElementById('input-kunci').value;
+      const idx = soalList.findIndex(s => s.no === no);
+      if (idx >= 0) soalList[idx] = { no, tanya, kunci };
+      else soalList.push({ no, tanya, kunci });
+      soalList.sort((a, b) => a.no - b.no);
+      document.getElementById('input-no').value = no + 1;
+      document.getElementById('input-tanya').value = '';
+      simpanData();
+    }
+
+    function hapusSoal(no) {
+      soalList = soalList.filter(s => s.no !== no);
+      simpanData();
+    }
+
+    function resetSoal() {
+      if (confirm('Hapus semua daftar soal?')) {
+        soalList = [];
+        simpanData();
+      }
+    }
+
+    function hapusHasil(id) {
+      hasilList = hasilList.filter(h => h.id !== id);
+      simpanData();
+    }
+
+    function previewFoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      document.getElementById('foto-preview').src = url;
+      document.getElementById('preview-wrap').classList.remove('hidden');
+    }
+
+    async function prosesOCR() {
+      const fileInput = document.getElementById('input-foto');
+      const status = document.getElementById('ocr-status');
+      const btn = document.getElementById('btn-ocr');
+      if (!fileInput.files[0]) {
+        alert('Pilih atau ambil foto terlebih dahulu.');
+        return;
+      }
+      btn.disabled = true;
+      status.innerText = 'Memproses foto (mengunduh model OCR pertama kali bisa butuh beberapa detik)...';
+      try {
+        const result = await Tesseract.recognize(fileInput.files[0], 'eng', {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              status.innerText = `Membaca teks: ${Math.round(m.progress * 100)}%`;
+            }
+          }
+        });
+        document.getElementById('ocr-output').value = result.data.text;
+        status.innerText = 'Selesai! Silakan periksa teks di bawah lalu klik Hitung & Simpan Nilai.';
+        hitungSkorDariTeks(false);
+      } catch (err) {
+        status.innerText = 'Gagal membaca foto: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function hitungSkorDariTeks(simpan = true) {
+      const text = document.getElementById('ocr-output').value;
+      const nama = document.getElementById('input-siswa').value.trim() || 'Siswa Tanpa Nama';
+      if (soalList.length === 0) {
+        alert('Belum ada soal di tab Input Soal & Kunci.');
+        return;
+      }
+      const regex = /(\d+)\s*[\.\)\:\-]?\s*([A-Ea-e])\b/g;
+      const jawabanSiswa = {};
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        jawabanSiswa[parseInt(match[1], 10)] = match[2].toUpperCase();
+      }
+
+      let benar = 0;
+      const detail = soalList.map(s => {
+        const j = jawabanSiswa[s.no] || '-';
+        const ok = j === s.kunci;
+        if (ok) benar++;
+        return `<span class="inline-block mr-2 mb-1 px-2 py-0.5 rounded text-xs ${ok ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300'}">${s.no}: ${j} (${s.kunci})</span>`;
+      }).join('');
+
+      const skor = Math.round((benar / soalList.length) * 100);
+      document.getElementById('hasil-koreksi-live').innerHTML = `
+        <p class="font-semibold mb-2">Preview Skor: ${skor} (${benar}/${soalList.length} benar)</p>
+        <div>${detail}</div>
+      `;
+
+      if (simpan) {
+        hasilList.unshift({
+          id: Date.now(),
+          nama,
+          benar,
+          total: soalList.length,
+          skor,
+          waktu: new Date().toLocaleString('id-ID')
+        });
+        simpanData();
+        alert(`Nilai ${nama} (${skor}) berhasil disimpan ke Dashboard!`);
+      }
+    }
+
+    function exportCSV() {
+      if (hasilList.length === 0) return alert('Belum ada data hasil koreksi.');
+      let csv = 'Nama Siswa,Benar,Total Soal,Skor,Waktu\n';
+      hasilList.forEach(h => {
+        csv += `"${h.nama}",${h.benar},${h.total},${h.skor},"${h.waktu}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'rekap-nilai-ujian.csv';
+      a.click();
+    }
+
+    function renderSemua() {
+      document.getElementById('stat-soal').innerText = soalList.length;
+      document.getElementById('stat-siswa').innerText = hasilList.length;
+      const rata = hasilList.length ? Math.round(hasilList.reduce((acc, h) => acc + h.skor, 0) / hasilList.length) : 0;
+      document.getElementById('stat-rata').innerText = rata;
+
+      document.getElementById('table-soal').innerHTML = soalList.map(s => `
+        <tr>
+          <td class="py-2 pr-4 font-semibold">${s.no}</td>
+          <td class="py-2 pr-4">${s.tanya}</td>
+          <td class="py-2 pr-4"><span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300 font-bold">${s.kunci}</span></td>
+          <td class="py-2"><button onclick="hapusSoal(${s.no})" class="text-rose-500 hover:underline text-xs">Hapus</button></td>
+        </tr>
+      `).join('') || `<tr><td colspan="4" class="py-4 text-center text-slate-400">Belum ada soal.</td></tr>`;
+
+      document.getElementById('table-hasil').innerHTML = hasilList.map(h => `
+        <tr>
+          <td class="py-2 pr-4 font-medium">${h.nama}</td>
+          <td class="py-2 pr-4">${h.benar} / ${h.total}</td>
+          <td class="py-2 pr-4 font-bold text-emerald-600 dark:text-emerald-400">${h.skor}</td>
+          <td class="py-2 pr-4 text-slate-500 dark:text-slate-400">${h.waktu}</td>
+          <td class="py-2"><button onclick="hapusHasil(${h.id})" class="text-rose-500 hover:underline text-xs">Hapus</button></td>
+        </tr>
+      `).join('') || `<tr><td colspan="5" class="py-4 text-center text-slate-400">Belum ada data koreksi.</td></tr>`;
+    }
+
+    renderSemua();
+  </script>
+</body>
+</html>
